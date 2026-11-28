@@ -1,16 +1,20 @@
-import time
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator, cast, Any
+from typing import AsyncGenerator
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.openapi.utils import get_openapi
 from starlette.middleware.sessions import SessionMiddleware
 
 from admin.app import admin
 from apps import main_router, exception_handler
+from core.logging import setup_logging
+from core.settings import Settings
 from db.base import Base
 from db.sessions import engine
+
+setup_logging(debug=Settings.DEBUG)
 
 
 # ==========================================
@@ -18,8 +22,9 @@ from db.sessions import engine
 # ==========================================
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator:
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    if not Settings.IS_PROD:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
 
@@ -28,38 +33,28 @@ app = FastAPI(
     title="Fast API",
     version="0.142.2",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if not Settings.IS_PROD else None,
+    redoc_url="/redoc" if not Settings.IS_PROD else None,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
 app.add_middleware(
-    cast(Any, CORSMiddleware),
-    allow_origins=["*"],
-    allow_credentials=True,
+    CORSMiddleware,
+    allow_origins=Settings.CORS_ORIGINS,
+    allow_credentials="*" not in Settings.CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # 2. Session Middleware
 app.add_middleware(
-    cast(Any, SessionMiddleware),
-    secret_key="maxfiy_kalitingiz",
+    SessionMiddleware,
+    secret_key=Settings.SESSION_SECRET_KEY,
     max_age=14 * 24 * 60 * 60,
     same_site="lax",
-    https_only=False,
+    https_only=Settings.HTTPS_ONLY,
 )
-
-
-# ==========================================
-# 3. HTTP CUSTOM MIDDLEWARE (Process Time)
-# ==========================================
-@app.middleware("http")
-async def add_process_time_header(request: Request, call_next):
-    start_time = time.time()
-    response = await call_next(request)
-    process_time = time.time() - start_time
-    response.headers["X-Process-Time"] = f"{process_time:.4f} sec"
-    return response
 
 
 # ==========================================
@@ -83,7 +78,7 @@ def custom_openapi():
             "bearerFormat": "JWT",
         }
     }
-    public_paths = ["/login", "/user/register", "/docs", "/redoc", "/openapi.json"]
+    public_paths = ["/auth/login", "/auth/user/register", "/docs", "/redoc", "/openapi.json"]
 
     for path, path_item in openapi_schema["paths"].items():
         if path not in public_paths:

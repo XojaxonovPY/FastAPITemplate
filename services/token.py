@@ -9,18 +9,18 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.settings import get_current_uzb_time
+from core.settings import Settings, get_current_uzb_time
 from db.sessions import get_session
 
-SECRET_KEY = "629c7d363ffa1562c4fbe09742653d9ccf149621cb662bf69746a6e6476eff63"
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+SECRET_KEY = Settings.SECRET_KEY
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_DAYS = 5
-REFRESH_TOKEN_EXPIRE_DAYS = 7
+ACCESS_TOKEN_EXPIRE_MINUTES = Settings.ACCESS_TOKEN_EXPIRE_MINUTES
+REFRESH_TOKEN_EXPIRE_DAYS = Settings.REFRESH_TOKEN_EXPIRE_DAYS
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login/")
 ph = PasswordHasher(
     time_cost=3,
-    memory_cost=32768,  # (32),65536(54)
+    memory_cost=32768,
     parallelism=4,
     hash_len=32,
     salt_len=16,
@@ -82,7 +82,7 @@ def create_access_token(subject: str) -> str:
     """
     subject: Foydalanuvchining ID si, emaili yoki username bo'lishi mumkin (Dinamik)
     """
-    delta = timedelta(days=ACCESS_TOKEN_EXPIRE_DAYS)
+    delta = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     return create_token({"sub": str(subject), "type": "access"}, delta)
 
 
@@ -107,7 +107,7 @@ async def get_current_user(session: AsyncSession = Depends(get_session), token: 
     """Foydalanuvchini token turiga qarab dinamik aniqlash funksiyasi"""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired refresh token.",
+        detail="Invalid or expired access token.",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -119,4 +119,7 @@ async def get_current_user(session: AsyncSession = Depends(get_session), token: 
     if not subject:
         raise credentials_exception
 
-    return int(subject)
+    try:
+        return int(subject)
+    except ValueError:
+        raise credentials_exception

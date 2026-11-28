@@ -176,6 +176,10 @@ class BaseManagerMixin:
         if mysql_match:
             return mysql_match.group(1)
 
+        sqlite_match = re.search(r"UNIQUE constraint failed: (?:\w+\.)?(\w+)", error_msg)
+        if sqlite_match:
+            return sqlite_match.group(1)
+
         return None
 
     @classmethod
@@ -194,7 +198,7 @@ class BaseManagerMixin:
                 else None
             )
 
-            if pg_code == "23505" or mysql_code == 1062:
+            if pg_code == "23505" or mysql_code == 1062 or "UNIQUE constraint failed" in error_msg:
                 field = cls._extract_field_name(error_msg)
                 msg = (
                     f"The specified '{field}' already exists."
@@ -203,7 +207,7 @@ class BaseManagerMixin:
                 )
                 raise DatabaseException(message=msg, code=409)
 
-            elif pg_code == "23503" or mysql_code in (1452, 1451):
+            elif pg_code == "23503" or mysql_code in (1452, 1451) or "FOREIGN KEY constraint failed" in error_msg:
                 if mysql_code == 1451 or "still referenced" in error_msg:
                     raise DatabaseException(
                         message="Cannot delete or update this record because it is referenced by other resources.",
@@ -214,7 +218,7 @@ class BaseManagerMixin:
                     code=400,
                 )
 
-            elif pg_code == "23502" or mysql_code in (1048, 1364):
+            elif pg_code == "23502" or mysql_code in (1048, 1364) or "NOT NULL constraint failed" in error_msg:
                 raise DatabaseException(
                     message="Missing required field(s). Please provide all mandatory values.",
                     code=422,

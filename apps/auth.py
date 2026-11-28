@@ -1,7 +1,6 @@
 from typing import Annotated, TypeAlias
 
 from fastapi import APIRouter, HTTPException, status, Body
-from starlette.responses import JSONResponse
 
 from apps.depends import SessionDep, UserSession
 from db.models import User
@@ -33,7 +32,7 @@ async def user_create(session: SessionDep, user: RegisterSchema):
 # 2. TIZIMGA KIRISH (LOGIN)
 # ==========================================
 @router.post("/login", response_model=TokenResponseSchema)
-async def login(session: SessionDep, data: LoginSchema) -> JSONResponse:
+async def login(session: SessionDep, data: LoginSchema) -> TokenResponseSchema:
     user = await User.get(session, User.username == data.username)
     if not user or not await verify_password(data.password, user.password):
         raise HTTPException(
@@ -43,15 +42,15 @@ async def login(session: SessionDep, data: LoginSchema) -> JSONResponse:
 
     access_token = create_access_token(subject=str(user.id))
     refresh_token_ = create_refresh_token(subject=str(user.id))
-    return JSONResponse({
-        "access_token": access_token,
-        "refresh_token": refresh_token_,
-        "token_type": "bearer"
-    })
+    return TokenResponseSchema(
+        access_token=access_token,
+        refresh_token=refresh_token_,
+        token_type="bearer",
+    )
 
 
 @router.post("/refresh", response_model=TokenResponseSchema)
-async def refresh_token(refresh_token_: BodyStr):
+async def refresh_token(refresh_token_: BodyStr) -> TokenResponseSchema:
     payload = verify_token(refresh_token_)
 
     if not payload or payload.get("type") != "refresh":
@@ -61,11 +60,11 @@ async def refresh_token(refresh_token_: BodyStr):
     new_access_token = create_access_token(subject=token_subject)
     new_refresh_token = create_refresh_token(subject=token_subject)
 
-    return JSONResponse({
-        "access_token": new_access_token,
-        "refresh_token": new_refresh_token,
-        "token_type": "bearer"
-    })
+    return TokenResponseSchema(
+        access_token=new_access_token,
+        refresh_token=new_refresh_token,
+        token_type="bearer",
+    )
 
 
 # ==========================================
@@ -73,4 +72,7 @@ async def refresh_token(refresh_token_: BodyStr):
 # ==========================================
 @router.get("/users/me", response_model=UserResponseSchema)
 async def read_users_me(session: SessionDep, current_user: UserSession):
-    return await User.get(session, User.id == current_user)
+    user = await User.get(session, User.id == current_user, fields=[User.password])
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return user

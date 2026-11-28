@@ -5,6 +5,7 @@ from starlette.requests import Request
 from starlette_admin.contrib.sqla import Admin, ModelView
 
 from admin.provider import UsernameAndPasswordProvider
+from core.settings import Settings
 from db.sessions import engine
 from db.models import User, Admin as AdminModel
 
@@ -12,7 +13,7 @@ admin = Admin(
     engine,
     title="Fast API Admin",
     base_url="/admin",
-    secret_key="sdgfhjhhsfdghn",
+    secret_key=Settings.ADMIN_SECRET_KEY,
     auth_provider=UsernameAndPasswordProvider(),
 )
 

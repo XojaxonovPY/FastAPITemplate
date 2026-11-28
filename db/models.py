@@ -19,6 +19,7 @@ class Admin(Model):
     async def create_admin(**kwargs):
         async with AsyncSessionLocal() as session:
             obj = await Admin.create(session, **kwargs)
+            await session.commit()
             return obj
 
 

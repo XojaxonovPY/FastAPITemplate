@@ -9,10 +9,16 @@ from db.exceptions import DatabaseException, logger
 
 SQLALCHEMY_DATABASE_URL = Settings.DB_URL
 
-engine: AsyncEngine = create_async_engine(
-    Settings.DB_URL, echo=False, future=True
-)
-# pool_size=20, max_overflow=10, pool_pre_ping=True
+engine_kwargs: dict = {"echo": False, "future": True}
+if not SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
+    engine_kwargs.update(
+        pool_size=20,
+        max_overflow=10,
+        pool_pre_ping=True,
+        pool_recycle=1800,
+    )
+
+engine: AsyncEngine = create_async_engine(SQLALCHEMY_DATABASE_URL, **engine_kwargs)
 
 AsyncSessionLocal: async_sessionmaker[AsyncSession] = async_sessionmaker(
     bind=engine,
